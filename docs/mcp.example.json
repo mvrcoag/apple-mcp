@@ -1,0 +1,37 @@
+{
+  "mcpServers": {
+    "apple-calendar": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/apple-mcp/src/server.ts", "calendar"]
+    },
+    "apple-mail": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/apple-mcp/src/server.ts", "mail"],
+      "env": { "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+    },
+    "apple-messages": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/apple-mcp/src/server.ts", "messages"],
+      "env": { "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+    },
+    "apple-notes": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/apple-mcp/src/server.ts", "notes"],
+      "env": { "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+    },
+    "apple-reminders": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/apple-mcp/src/server.ts", "reminders"],
+      "env": { "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }
+    },
+    "whatsapp-local": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/apple-mcp/src/server.ts", "whatsapp"],
+      "env": {
+        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+        "APPLE_MCP_WHATSAPP_DB": "/absolute/path/to/whatsapp-mcp/whatsapp-bridge/store/messages.db",
+        "APPLE_MCP_WHATSAPP_COMMAND": "{\"command\":\"/absolute/path/to/uv\",\"args\":[\"--directory\",\"/absolute/path/to/whatsapp-mcp/whatsapp-mcp-server\",\"run\",\"--frozen\",\"main.py\"]}"
+      }
+    }
+  }
+}
