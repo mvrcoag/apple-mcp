@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
-test('production WhatsApp send connects to a fixture upstream and classifies its reply', async () => {
+test('production WhatsApp send tolerates noisy startup diagnostics and classifies its reply', async () => {
   const client = new Client({ name: 'fixture-client', version: '1.0.0' });
   try {
     await client.connect(new StdioClientTransport({
       command: process.execPath, args: ['src/server.ts', 'whatsapp'], stderr: 'pipe',
       env: {
-        APPLE_MCP_WHATSAPP_COMMAND: JSON.stringify({ command: process.execPath, args: ['test/fixture-upstream.ts'] }),
+        APPLE_MCP_WHATSAPP_COMMAND: JSON.stringify({ command: process.execPath, args: ['test/fixture-upstream.ts', '--noisy'] }),
       },
     }));
     const send = async (recipient: string) => client.callTool({

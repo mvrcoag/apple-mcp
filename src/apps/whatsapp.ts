@@ -22,6 +22,6 @@ export const whatsapp = {
     z.object({ recipient, file: path }), args => ({ recipient: normalize(args.recipient), media_path: args.file })),
   whatsapp_send_voice: remote('whatsapp', 'send_audio_message', 'Send an audio file as a WhatsApp voice message.', 'send',
     z.object({ recipient, file: path }), args => ({ recipient: normalize(args.recipient), media_path: args.file })),
-  whatsapp_download_attachment: remote('whatsapp', 'download_media', 'Download a WhatsApp attachment to the local bridge and return its path.', 'write',
-    z.object({ messageId: id, chatId: id }), args => ({ message_id: args.messageId, chat_jid: args.chatId })),
+  whatsapp_download_attachment: tool('Download an attachment through the local bridge’s confined cache and return its verified path.', 'write',
+    z.object({ messageId: id, chatId: id }), (runtime, args) => runtime.whatsappDownload(args)),
 };

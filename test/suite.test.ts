@@ -75,7 +75,7 @@ const cases = {
     send_text: [{ recipient, message: 'fixture' }, 'send_message'],
     send_file: [{ recipient, file: attachment }, 'send_file'],
     send_voice: [{ recipient, file: attachment }, 'send_audio_message'],
-    download_attachment: [{ messageId: id, chatId: 'test@g.us' }, 'download_media'],
+    download_attachment: [{ messageId: id, chatId: 'test@g.us' }, 'download-v2'],
   },
 } as const;
 
@@ -141,6 +141,11 @@ test('rejects invalid destination, unsafe reminder selectors, and reversed calen
   const trials = [
     ['messages', 'messages_send', { to: recipient, chatId: 1, text: 'fixture' }],
     ['reminders', 'reminders_delete', { id: '1' }],
+    ['reminders', 'reminders_delete', { id: '0000000000000000001' }],
+    ['reminders', 'reminders_complete', { id: '12345678-1234-1234' }],
+    ['reminders', 'reminders_delete', { id: '00000000-1234-1234-1234-123456789abc' }],
+    ['messages', 'messages_search', { query: '-budget' }],
+    ['messages', 'messages_send', { to: recipient, text: '- agenda' }],
     ['calendar', 'calendar_create', { calendarName, title: 'fixture', start: end, end: start }],
     ['calendar', 'calendar_create', { calendarName, title: 'fixture', start, end, notes: '界'.repeat(200_000) }],
     ['mail', 'mail_search', { query: 'fixture', page: 10 }],

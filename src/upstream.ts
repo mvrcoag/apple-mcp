@@ -62,7 +62,7 @@ export function newUpstreams() {
       ...getDefaultEnvironment(), ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(app === 'mail' ? await mailEnvironment(process.env) : {}),
     };
-    const transport = new StdioClientTransport({ ...configuration(app), env, stderr: 'pipe' });
+    const transport = new StdioClientTransport({ ...configuration(app), env, stderr: 'ignore' });
     client.onclose = () => active.delete(app);
     try {
       await client.connect(transport, { timeout: 20_000 });

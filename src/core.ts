@@ -17,6 +17,7 @@ export type Effect = 'read' | 'write' | 'send' | 'delete';
 
 export interface Runtime {
   whatsappRead<K extends keyof WhatsAppReads>(operation: K, input: WhatsAppReads[K]): Promise<unknown>;
+  whatsappDownload(input: { chatId: string; messageId: string }, signal?: AbortSignal): Promise<unknown>;
   command(executable: string, args: string[], timeout?: number, signal?: AbortSignal): Promise<unknown>;
   upstream(name: 'notes' | 'mail' | 'whatsapp', tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
 }

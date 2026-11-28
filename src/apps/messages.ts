@@ -4,7 +4,9 @@ import type { Runtime } from '../core.ts';
 
 const chatId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const recipient = z.union([z.email(), z.string().regex(/^\+[1-9]\d{5,14}$/)]);
-const message = z.string().min(1).max(16_000);
+const cliValue = (value: string) => !value.startsWith('-');
+const leadingHyphen = 'This imsg version cannot pass values that start with a hyphen';
+const message = z.string().min(1).max(16_000).refine(cliValue, leadingHyphen);
 function run(runtime: Runtime, verb: string, args: string[]) {
   return runtime.command('imsg', [verb, '--json', ...args]);
 }
@@ -21,7 +23,7 @@ export const messages = {
     z.object({ chatId, limit, start: instant.optional(), end: instant.optional(), attachments: z.boolean().default(false) })
       .refine(args => !args.start || !args.end || Date.parse(args.start) < Date.parse(args.end), 'start must be earlier than end'),
     (runtime, { chatId, ...args }) => rows(runtime, 'history', options({ ...args, 'chat-id': chatId }))),
-  messages_search: tool('Search text in local Messages history.', 'read', z.object({ query: text, limit }),
+  messages_search: tool('Search text in local Messages history.', 'read', z.object({ query: text.refine(cliValue, leadingHyphen), limit }),
     (runtime, args) => rows(runtime, 'search', options(args))),
   messages_send: tool('Send text or a file to an existing chat, phone number, or iMessage email address.', 'send',
     z.object({

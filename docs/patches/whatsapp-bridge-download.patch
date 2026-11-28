@@ -1,0 +1,179 @@
+--- a/main.go
++++ b/main.go
+@@ -3,6 +3,8 @@
+ import (
+ 	"context"
++	"crypto/sha256"
+ 	"database/sql"
+ 	"encoding/binary"
++	"encoding/hex"
+ 	"encoding/json"
+ 	"fmt"
+@@ -14,4 +16,5 @@
+ 	"path/filepath"
+ 	"reflect"
++	"regexp"
+ 	"strings"
+ 	"syscall"
+@@ -562,50 +565,19 @@
+ 	var fileLength uint64
+ 	var err error
+-
+-	// First, check if we already have this file
+-	chatDir := fmt.Sprintf("store/%s", strings.ReplaceAll(chatJID, ":", "_"))
+-	localPath := ""
+ 
+-	// Get media info from the database
+ 	mediaType, filename, url, mediaKey, fileSHA256, fileEncSHA256, fileLength, err = messageStore.GetMediaInfo(messageID, chatJID)
+-
++	if err != nil || mediaType == "" || len(fileSHA256) != sha256.Size {
++		return false, "", "", "", fmt.Errorf("attachment metadata is incomplete")
++	}
++	absPath, err := attachmentCachePath(messageID, chatJID, filename)
+ 	if err != nil {
+-		// Try to get basic info if extended info isn't available
+-		err = messageStore.db.QueryRow(
+-			"SELECT media_type, filename FROM messages WHERE id = ? AND chat_jid = ?",
+-			messageID, chatJID,
+-		).Scan(&mediaType, &filename)
+-
+-		if err != nil {
+-			return false, "", "", "", fmt.Errorf("failed to find message: %v", err)
+-		}
++		return false, "", "", "", err
+ 	}
+-
+-	// Check if this is a media message
+-	if mediaType == "" {
+-		return false, "", "", "", fmt.Errorf("not a media message")
+-	}
+-
+-	// Create directory for the chat if it doesn't exist
+-	if err := os.MkdirAll(chatDir, 0755); err != nil {
+-		return false, "", "", "", fmt.Errorf("failed to create chat directory: %v", err)
+-	}
+-
+-	// Generate a local path for the file
+-	localPath = fmt.Sprintf("%s/%s", chatDir, filename)
+-
+-	// Get absolute path
+-	absPath, err := filepath.Abs(localPath)
+-	if err != nil {
+-		return false, "", "", "", fmt.Errorf("failed to get absolute path: %v", err)
+-	}
+-
+-	// Check if file already exists
+-	if _, err := os.Stat(localPath); err == nil {
+-		// File exists, return it
++	if exists, err := validCachedAttachment(absPath, fileSHA256); err != nil {
++		return false, "", "", "", err
++	} else if exists {
+ 		return true, mediaType, filename, absPath, nil
+ 	}
+ 
+-	// If we don't have all the media info we need, we can't download
+ 	if url == "" || len(mediaKey) == 0 || len(fileSHA256) == 0 || len(fileEncSHA256) == 0 || fileLength == 0 {
+ 		return false, "", "", "", fmt.Errorf("incomplete media information for download")
+@@ -648,11 +620,71 @@
+ 	}
+ 
+-	// Save the downloaded media to file
+-	if err := os.WriteFile(localPath, mediaData, 0644); err != nil {
+-		return false, "", "", "", fmt.Errorf("failed to save media file: %v", err)
++	if err := saveAttachment(absPath, mediaData, fileSHA256); err != nil {
++		return false, "", "", "", err
+ 	}
+ 
+-	fmt.Printf("Successfully downloaded %s media to %s (%d bytes)\n", mediaType, absPath, len(mediaData))
+ 	return true, mediaType, filename, absPath, nil
++}
++
++var attachmentExtension = regexp.MustCompile(`^\.[a-zA-Z0-9]{1,12}$`)
++
++func attachmentCachePath(messageID, chatJID, filename string) (string, error) {
++	if strings.ContainsRune(messageID, 0) || strings.ContainsRune(chatJID, 0) {
++		return "", fmt.Errorf("invalid attachment identifiers")
++	}
++	dir, err := filepath.Abs(filepath.Join("store", "mcp-media-v2"))
++	if err != nil {
++		return "", err
++	}
++	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
++		return "", err
++	}
++	info, err := os.Lstat(dir)
++	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
++		return "", fmt.Errorf("attachment cache must be a private directory")
++	}
++	name := sha256.Sum256([]byte(chatJID + "\x00" + messageID))
++	ext := filepath.Ext(filename)
++	if !attachmentExtension.MatchString(ext) {
++		ext = ""
++	}
++	return filepath.Join(dir, hex.EncodeToString(name[:])+ext), nil
++}
++
++func validCachedAttachment(path string, expected []byte) (bool, error) {
++	info, err := os.Lstat(path)
++	if os.IsNotExist(err) {
++		return false, nil
++	}
++	if err != nil || !info.Mode().IsRegular() {
++		return false, fmt.Errorf("attachment cache entry must be a regular file")
++	}
++	data, err := os.ReadFile(path)
++	if err != nil {
++		return false, err
++	}
++	digest := sha256.Sum256(data)
++	return bytes.Equal(digest[:], expected), nil
++}
++
++func saveAttachment(path string, data, expected []byte) error {
++	digest := sha256.Sum256(data)
++	if !bytes.Equal(digest[:], expected) {
++		return fmt.Errorf("downloaded attachment did not match its digest")
++	}
++	temp, err := os.CreateTemp(filepath.Dir(path), ".attachment-*")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(temp.Name())
++	_, writeErr := temp.Write(data)
++	closeErr := temp.Close()
++	if writeErr != nil {
++		return writeErr
++	}
++	if closeErr != nil {
++		return closeErr
++	}
++	return os.Rename(temp.Name(), path)
+ }
+ 
+@@ -726,5 +758,5 @@
+ 
+ 	// Handler for downloading media
+-	http.HandleFunc("/api/download", func(w http.ResponseWriter, r *http.Request) {
++	download := func(w http.ResponseWriter, r *http.Request) {
+ 		// Only allow POST requests
+ 		if r.Method != http.MethodPost {
+@@ -735,5 +767,5 @@
+ 		// Parse the request body
+ 		var req DownloadMediaRequest
+-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
++		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req); err != nil {
+ 			http.Error(w, "Invalid request format", http.StatusBadRequest)
+ 			return
+@@ -774,8 +806,10 @@
+ 			Path:     path,
+ 		})
+-	})
++	}
++	http.HandleFunc("/api/download", download)
++	http.HandleFunc("/api/download-v2", download)
+ 
+ 	// Start the server
+-	serverAddr := fmt.Sprintf(":%d", port)
++	serverAddr := fmt.Sprintf("127.0.0.1:%d", port)
+ 	fmt.Printf("Starting REST API server on %s...\n", serverAddr)
+ 

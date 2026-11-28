@@ -3,7 +3,7 @@ import { options, text, tool } from '../core.ts';
 import type { Runtime } from '../core.ts';
 
 // remindctl also accepts row numbers and abbreviated IDs. Use the full ID to avoid selecting a different reminder.
-const reminderId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:/._-]{15,199}$/);
+const reminderId = z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, 'Use the full UUID returned by Reminders');
 const listId = reminderId.optional();
 const reference = z.object({ id: reminderId });
 const fields = z.object({
@@ -13,6 +13,15 @@ const fields = z.object({
 
 function run(runtime: Runtime, verb: string, args: string[] = []) {
   return runtime.command('remindctl', [verb, '--json', '--no-input', ...args]);
+}
+
+async function mutate(runtime: Runtime, verb: string, id: string, args: string[] = []) {
+  const target = await run(runtime, 'info', [id]);
+  if (target === null || typeof target !== 'object' || !('id' in target)
+    || typeof target.id !== 'string' || target.id.toLowerCase() !== id.toLowerCase()) {
+    throw new Error('Reminders did not resolve that exact ID.');
+  }
+  return run(runtime, verb, [id, ...args]);
 }
 
 export const reminders = {
@@ -29,10 +38,10 @@ export const reminders = {
   reminders_update: tool('Update a reminder. Set due to null to clear its due date.', 'write',
     fields.partial().extend({ id: reminderId, due: text.nullable().optional() }).refine(
       ({ id: _id, ...changes }) => Object.values(changes).some(value => value !== undefined), 'Supply at least one change'),
-    (runtime, { id, listId, due, ...args }) => run(runtime, 'edit',
-      [id, ...options({ ...args, 'list-id': listId, due: due ?? undefined, 'clear-due': due === null })])),
+    (runtime, { id, listId, due, ...args }) => mutate(runtime, 'edit', id,
+      options({ ...args, 'list-id': listId, due: due ?? undefined, 'clear-due': due === null }))),
   reminders_complete: tool('Mark a reminder complete by full ID.', 'write', reference,
-    (runtime, args) => run(runtime, 'complete', [args.id])),
+    (runtime, args) => mutate(runtime, 'complete', args.id)),
   reminders_delete: tool('Delete a reminder by full ID.', 'delete', reference,
-    (runtime, args) => run(runtime, 'delete', ['--force', args.id])),
+    (runtime, args) => mutate(runtime, 'delete', args.id, ['--force'])),
 };

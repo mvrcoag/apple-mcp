@@ -12,6 +12,7 @@ import { command } from './core.ts';
 import type { Effect, Runtime } from './core.ts';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { newUpstreams } from './upstream.ts';
+import { downloadAttachment } from './native/whatsapp-media.ts';
 
 const apps = { calendar, mail, messages, notes, reminders, whatsapp };
 
@@ -36,6 +37,7 @@ function register(server: McpServer, runtime: Runtime, name: string, entry: {
       signal.throwIfAborted();
       const data = await entry.run({
         whatsappRead: runtime.whatsappRead,
+        whatsappDownload: input => runtime.whatsappDownload(input, signal),
         command: (executable, argv, timeout) => runtime.command(executable, argv, timeout, signal),
         upstream: (app, name, input) => runtime.upstream(app, name, input, signal),
       }, args);
@@ -66,6 +68,7 @@ if (import.meta.main) {
     const server = createServer(app as keyof typeof apps, {
       command,
       upstream: upstreams.call,
+      whatsappDownload: (args, signal) => downloadAttachment(process.env, args, signal),
       whatsappRead: async (operation, args) => {
         const database = process.env.APPLE_MCP_WHATSAPP_DB;
         if (!database || !isAbsolute(database)) throw new Error('Set APPLE_MCP_WHATSAPP_DB to the absolute path of the bridge messages.db.');

@@ -1,8 +1,9 @@
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, writeSync } from 'node:fs';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
+if (process.argv[2] === '--noisy') writeSync(2, Buffer.alloc(512 * 1024, 'x'));
 const server = new Server({ name: 'fixture-upstream', version: '1.0.0' }, { capabilities: { tools: {} } });
 server.setRequestHandler(CallToolRequestSchema, async (request, { signal }) => {
   const data = { name: request.params.name, args: request.params.arguments };
